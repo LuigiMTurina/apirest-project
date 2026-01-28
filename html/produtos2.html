@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerenciamento de Produtos</title>
+    
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+    <button class="back-button">
+        <a href="index.html" style="color: white; text-decoration: none;"> Voltar ao Menu Principal</a>
+    </button>
+    
+    <h1>Gerenciamento de Produtos</h1>
+    
+    <div class="container">
+        <h2>Adicionar Novo Produto</h2>
+        <form id="productForm">
+            <div class="form-group">
+                <label for="nome">Nome do Produto:</label>
+                <input type="text" id="nome" name="nome" required>
+            </div>
+            
+            <div class="form-group">
+                <label for="valor">Valor:</label>
+                <input type="number" id="valor" name="valor" step="0.01" required>
+            </div>
+            
+            <button type="submit">Adicionar Produto</button>
+            <button type="button" id="cancelEdit" style="display: none; background-color: #6c757d;">Cancelar Edição</button>
+        </form>
+    </div>
+
+    <div id="message" class="message" style="display: none;"></div>
+
+    <div class="container">
+        <h2>Lista de Produtos</h2>
+        <button onclick="loadProducts()">Atualizar Lista</button>
+        <div id="productList" class="product-list">
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:2000/produtos';
+        let editingId = null;
+
+        // Elementos do DOM
+        const productForm = document.getElementById('productForm');
+        const productList = document.getElementById('productList');
+        const messageDiv = document.getElementById('message');
+        const cancelEditBtn = document.getElementById('cancelEdit');
+
+        // Mostrar mensagem
+        function showMessage(text, type = 'success') {
+            messageDiv.textContent = text;
+            messageDiv.className = `message ${type}`;
+            messageDiv.style.display = 'block';
+            setTimeout(() => {
+                messageDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        // Carregando produtos (GET/READ)
+        async function loadProducts() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) {
+                    throw new Error('Erro ao carregar produtos');
+                }
+                const products = await response.json();
+                displayProducts(products);
+            } catch (error) {
+                showMessage('Erro ao carregar produtos: ' + error.message, 'error');
+            }
+        }
+
+        // Exibir produtos na lista
+        function displayProducts(products) {
+            if (products.length === 0) {
+                productList.innerHTML = '<p>Nenhum produto cadastrado.</p>';
+                return;
+            }
+
+            productList.innerHTML = products.map(product => `
+                <div class="product-card">
+                    <h3>${product.nome}</h3>
+                    <p><strong>Valor:</strong> R$ ${parseFloat(product.valor).toFixed(2)}</p>
+                    <p><strong>ID:</strong> ${product.id}</p>
+                    <div class="product-actions">
+                        <button onclick="editProduct(${product.id}, '${product.nome}', ${product.valor})">Editar</button>
+                        <button class="delete" onclick="deleteProduct(${product.id})">Excluir</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Adicionar ou atualizar produto (UPDATE/PUT E CREATE)
+        productForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(productForm);
+            const product = {
+                nome: formData.get('nome'),
+                valor: parseFloat(formData.get('valor')),
+            };
+
+            try {
+                let response;
+                if (editingId) {
+                    // Atualizar produto existente
+                    response = await fetch(`${API_URL}/${editingId}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(product)
+                    });
+                } else {
+                    // Adicionar novo produto (CREATE)
+                    response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(product)
+                    });
+                }
+
+                if (!response.ok) {
+                    throw new Error('Erro ao salvar produto');
+                }
+
+                const savedProduct = await response.json();
+                showMessage(editingId ? 'Produto atualizado com sucesso!' : 'Produto adicionado com sucesso!');
+                
+                // Limpar formulário e recarregar lista
+                productForm.reset();
+                cancelEdit();
+                loadProducts();
+                
+            } catch (error) {
+                showMessage('Erro ao salvar produto: ' + error.message, 'error');
+            }
+        });
+
+        // Editar produto (UPDATE/PUT)
+        function editProduct(id, nome, valor, descricao) {
+            editingId = id;
+            document.getElementById('nome').value = nome;
+            document.getElementById('valor').value = valor;
+            cancelEditBtn.style.display = 'inline-block';
+            productForm.querySelector('button[type="submit"]').textContent = 'Atualizar Produto';
+            showMessage(`Editando produto: ${nome}`, 'success');
+        }
+
+        // Cancelar edição
+        function cancelEdit() {
+            editingId = null;
+            productForm.reset();
+            cancelEditBtn.style.display = 'none';
+            productForm.querySelector('button[type="submit"]').textContent = 'Adicionar Produto';
+        }
+
+        cancelEditBtn.addEventListener('click', cancelEdit);
+
+        // Deletar produto (DELETE)
+        async function deleteProduct(id) {
+            if (!confirm('Tem certeza que deseja excluir este produto?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Erro ao excluir produto');
+                }
+
+                showMessage('Produto excluído com sucesso!');
+                loadProducts();
+            } catch (error) {
+                showMessage('Erro ao excluir produto: ' + error.message, 'error');
+            }
+        }
+
+        // Carregar produtos quando a página abrir
+        document.addEventListener('DOMContentLoaded', loadProducts);
+    </script>
+</body>
+</html>
